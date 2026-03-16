@@ -4,27 +4,44 @@
 
 	let {
 		conversation,
-		myUsername
+		myUsername,
+		jumpToIdx = undefined
 	}: {
 		conversation: IGConversation;
 		myUsername: string;
+		jumpToIdx?: number;
 	} = $props();
 
-	const WINDOW = 120; // messages rendered at a time
+	const WINDOW = 120;
 
-	let windowStart = $state(0);
+	// If jumpToIdx is set, open the window around that message; else show tail
+	let windowStart = $state(
+		jumpToIdx !== undefined
+			? Math.max(0, jumpToIdx - 40)
+			: Math.max(0, conversation.messages.length - WINDOW)
+	);
 	let messagesEl: HTMLDivElement;
 	let searchQuery = $state('');
 	let searchMatches: number[] = $state([]);
 	let searchIdx = $state(0);
+	let searching = $state(false);
+	let searchTimer: ReturnType<typeof setTimeout>;
 
-	// Reset window + scroll to bottom when conversation changes
+	// Reset window + scroll on conversation change
 	$effect(() => {
 		const _ = conversation.id;
-		windowStart = Math.max(0, conversation.messages.length - WINDOW);
+		windowStart = jumpToIdx !== undefined
+			? Math.max(0, jumpToIdx - 40)
+			: Math.max(0, conversation.messages.length - WINDOW);
 		searchQuery = '';
 		tick().then(() => {
-			if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+			if (!messagesEl) return;
+			if (jumpToIdx !== undefined) {
+				const el = messagesEl.querySelector(`[data-msgidx="${jumpToIdx}"]`);
+				el?.scrollIntoView({ block: 'center' });
+			} else {
+				messagesEl.scrollTop = messagesEl.scrollHeight;
+			}
 		});
 	});
 
@@ -60,17 +77,22 @@
 		return groups;
 	});
 
-	// Search across ALL messages (not just visible)
+	// Debounced in-chat search across ALL messages
 	$effect(() => {
 		const q = searchQuery.trim().toLowerCase();
-		if (!q) { searchMatches = []; searchIdx = 0; return; }
-		const matches: number[] = [];
-		for (let i = 0; i < conversation.messages.length; i++) {
-			if (conversation.messages[i].content?.toLowerCase().includes(q)) matches.push(i);
-		}
-		searchMatches = matches;
-		searchIdx = matches.length > 0 ? 0 : -1;
-		if (matches.length > 0) jumpToMatch(0);
+		clearTimeout(searchTimer);
+		if (!q) { searchMatches = []; searchIdx = 0; searching = false; return; }
+		searching = true;
+		searchTimer = setTimeout(() => {
+			const matches: number[] = [];
+			for (let i = 0; i < conversation.messages.length; i++) {
+				if (conversation.messages[i].content?.toLowerCase().includes(q)) matches.push(i);
+			}
+			searchMatches = matches;
+			searchIdx = matches.length > 0 ? 0 : -1;
+			searching = false;
+			if (matches.length > 0) jumpToMatch(0);
+		}, 200);
 	});
 
 	function jumpToMatch(idx: number) {
@@ -141,14 +163,16 @@
 			<input
 				class="search-input"
 				type="text"
-				placeholder="Search messages…"
+				placeholder="Search in chat…"
 				bind:value={searchQuery}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') e.shiftKey ? prevMatch() : nextMatch();
 					if (e.key === 'Escape') searchQuery = '';
 				}}
 			/>
-			{#if searchMatches.length > 0}
+			{#if searching}
+				<span class="srch-spinner"></span>
+			{:else if searchMatches.length > 0}
 				<span class="match-count">{searchIdx + 1}/{searchMatches.length}</span>
 				<button class="nav-btn" onclick={prevMatch}>↑</button>
 				<button class="nav-btn" onclick={nextMatch}>↓</button>
@@ -259,6 +283,12 @@
 		transition: border-color 0.2s, color 0.2s;
 	}
 	.nav-btn:hover { border-color: #a855f7; color: #a855f7; }
+	.srch-spinner {
+		width: 14px; height: 14px;
+		border: 2px solid #333; border-top-color: #a855f7;
+		border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0;
+	}
+	@keyframes spin { to { transform: rotate(360deg); } }
 
 	.messages {
 		flex: 1; overflow-y: auto; padding: 16px 20px;

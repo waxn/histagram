@@ -12,11 +12,13 @@
 	import ContentView from '$lib/components/ContentView.svelte';
 	import SearchesView from '$lib/components/SearchesView.svelte';
 	import ChatSkeleton from '$lib/components/ChatSkeleton.svelte';
+	import GlobalSearch from '$lib/components/GlobalSearch.svelte';
 
 	type Section = 'messages' | 'profile' | 'social' | 'activity' | 'content' | 'searches' | 'stats';
 
 	let igData: InstagramData = $state(emptyData());
 	let selectedConv: IGConversation | null = $state(null);
+	let chatJumpIdx: number | undefined = $state(undefined);
 	let chatReady = $state(false);
 	let section: Section = $state('messages');
 	let loading = $state(false);
@@ -45,10 +47,11 @@
 		}
 	}
 
-	function selectConv(c: IGConversation) {
+	function selectConv(c: IGConversation, jumpIdx?: number) {
 		chatReady = false;
+		chatJumpIdx = jumpIdx;
 		selectedConv = c;
-		// Let skeleton paint one frame before mounting the real ChatView
+		section = 'messages';
 		requestAnimationFrame(() => requestAnimationFrame(() => { chatReady = true; }));
 	}
 
@@ -153,11 +156,15 @@
 				<!-- Conversation list + chat -->
 				<div class="messages-layout">
 					<div class="conv-sidebar">
+						<GlobalSearch
+							conversations={igData.conversations}
+							onNavigate={(conv, idx) => selectConv(conv, idx)}
+						/>
 						<ConversationList
 							conversations={igData.conversations}
 							selected={selectedConv}
 							myUsername={igData.myUsername}
-							onSelect={selectConv}
+							onSelect={(c) => selectConv(c)}
 						/>
 					</div>
 					<div class="chat-area">
@@ -170,7 +177,7 @@
 							<ChatSkeleton title={selectedConv.title} />
 						{:else}
 							{#key selectedConv.id}
-								<ChatView conversation={selectedConv} myUsername={igData.myUsername} />
+								<ChatView conversation={selectedConv} myUsername={igData.myUsername} jumpToIdx={chatJumpIdx} />
 							{/key}
 						{/if}
 					</div>

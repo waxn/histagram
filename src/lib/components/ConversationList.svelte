@@ -64,15 +64,6 @@
 		{/if}
 	</div>
 
-	<div class="search-wrap">
-		<input
-			class="search-input"
-			type="text"
-			placeholder="Search conversations…"
-			bind:value={search}
-		/>
-	</div>
-
 	<div class="conv-count">{filtered.length} conversation{filtered.length !== 1 ? 's' : ''}</div>
 
 	<div class="conv-list">
