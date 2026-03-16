@@ -64,6 +64,28 @@ function parseJsonEntry(path: string, bytes: Uint8Array): RawFile | null {
 	}
 }
 
+// ── Media helpers ─────────────────────────────────────────────────────────────
+
+const MIME: Record<string, string> = {
+	jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+	gif: 'image/gif',  webp: 'image/webp', heic: 'image/heic',
+	mp4: 'video/mp4',  mov: 'video/quicktime',
+	m4a: 'audio/mp4',  aac: 'audio/aac',  mp3: 'audio/mpeg',
+	ogg: 'audio/ogg',  wav: 'audio/wav',  opus: 'audio/ogg'
+};
+
+function mediaMime(path: string): string | null {
+	const ext = path.split('.').pop()?.toLowerCase() ?? '';
+	return MIME[ext] ?? null;
+}
+
+// Only extract media that lives under the messages/inbox tree —
+// skipping posts/stories/reels keeps memory usage reasonable.
+function isInboxMedia(path: string): boolean {
+	return (path.includes('messages/inbox') || path.includes('messages\\inbox')) &&
+		mediaMime(path) !== null;
+}
+
 // Stream a ZIP file chunk-by-chunk — never loads the full archive into memory.
 // Peak RAM ≈ size of the largest single decompressed file, not the whole ZIP.
 async function streamUnzip(
@@ -75,7 +97,10 @@ async function streamUnzip(
 
 	await new Promise<void>((resolve, reject) => {
 		const unzipper = new Unzip((stream) => {
-			if (!stream.name.toLowerCase().endsWith('.json')) return;
+			const lowerName = stream.name.toLowerCase();
+			const isJson = lowerName.endsWith('.json');
+			const isMedia = !isJson && isInboxMedia(lowerName);
+			if (!isJson && !isMedia) return;
 
 			const chunks: Uint8Array[] = [];
 			stream.ondata = (err, chunk, final) => {
@@ -115,8 +140,9 @@ async function streamUnzip(
 async function readJsonFiles(
 	files: File[],
 	onProgress?: (bytesRead: number, totalBytes: number, label: string) => void
-): Promise<RawFile[]> {
-	const result: RawFile[] = [];
+): Promise<{ rawFiles: RawFile[]; mediaMap: Map<string, string> }> {
+	const rawFiles: RawFile[] = [];
+	const mediaMap = new Map<string, string>();
 
 	const isZip = (f: File) =>
 		f.type === 'application/zip' ||
@@ -125,6 +151,7 @@ async function readJsonFiles(
 
 	const zips = files.filter(isZip);
 	const jsonFiles = files.filter((f) => !isZip(f) && f.name.endsWith('.json'));
+	const otherFiles = files.filter((f) => !isZip(f) && !f.name.endsWith('.json'));
 
 	// Process ZIPs via streaming — never loads the full archive into RAM
 	for (const file of zips) {
@@ -132,8 +159,16 @@ async function readJsonFiles(
 		await streamUnzip(
 			file,
 			(path, bytes) => {
-				const raw = parseJsonEntry(path, bytes);
-				if (raw) { result.push(raw); filesFound++; }
+				const lowerPath = path.toLowerCase();
+				if (lowerPath.endsWith('.json')) {
+					const raw = parseJsonEntry(path, bytes);
+					if (raw) { rawFiles.push(raw); filesFound++; }
+				} else if (isInboxMedia(lowerPath)) {
+					const mime = mediaMime(lowerPath)!;
+					const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+					mediaMap.set(lowerPath, URL.createObjectURL(blob));
+					filesFound++;
+				}
 			},
 			(bytesRead, total) => {
 				const pct = Math.round((bytesRead / total) * 100);
@@ -151,12 +186,20 @@ async function readJsonFiles(
 		const buffer = await file.arrayBuffer();
 		const path = (file.webkitRelativePath || file.name).toLowerCase();
 		const raw = parseJsonEntry(path, new Uint8Array(buffer));
-		if (raw) result.push(raw);
+		if (raw) rawFiles.push(raw);
 		jsonRead += file.size;
-		onProgress?.(jsonRead, jsonTotal || 1, `Parsing files… ${result.length} loaded`);
+		onProgress?.(jsonRead, jsonTotal || 1, `Parsing files… ${rawFiles.length} loaded`);
 	}
 
-	return result;
+	// Folder uploads: create zero-copy blob URLs for inbox media files
+	for (const file of otherFiles) {
+		const path = (file.webkitRelativePath || file.name).toLowerCase();
+		if (isInboxMedia(path)) {
+			mediaMap.set(path, URL.createObjectURL(file));
+		}
+	}
+
+	return { rawFiles, mediaMap };
 }
 
 // ── Path classifiers ─────────────────────────────────────────────────────────
@@ -390,10 +433,11 @@ export async function parseInstagramExport(
 	files: File[],
 	onProgress?: (loaded: number, total: number, label?: string) => void
 ): Promise<InstagramData> {
-	const rawFiles = await readJsonFiles(files, (bytesRead, totalBytes, label) => {
+	const { rawFiles, mediaMap } = await readJsonFiles(files, (bytesRead, totalBytes, label) => {
 		onProgress?.(bytesRead, totalBytes, label);
 	});
 	const result = emptyData();
+	result.mediaMap = mediaMap;
 
 	// Separate message files from the rest
 	const messageFiles = rawFiles.filter(

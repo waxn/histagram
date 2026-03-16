@@ -5,11 +5,13 @@
 	let {
 		conversation,
 		myUsername,
-		jumpToIdx = undefined
+		jumpToIdx = undefined,
+		mediaMap = new Map()
 	}: {
 		conversation: IGConversation;
 		myUsername: string;
 		jumpToIdx?: number;
+		mediaMap?: Map<string, string>;
 	} = $props();
 
 	const WINDOW = 120;
@@ -139,6 +141,10 @@
 		return windowStart + visibleMsgs.indexOf(msg);
 	}
 
+	function resolveMedia(uri: string): string | undefined {
+		return mediaMap.get(uri.toLowerCase());
+	}
+
 	const senderColors = ['#a855f7','#3b82f6','#10b981','#f59e0b','#ef4444','#ec4899','#14b8a6','#f97316'];
 	const colorMap = $derived.by(() => {
 		const map = new Map<string, string>();
@@ -217,19 +223,37 @@
 							{#if msg.photos?.length}
 								<div class="media-list">
 									{#each msg.photos as photo}
-										<div class="media-placeholder photo">📷 <span>{photo.uri.split('/').at(-1)}</span></div>
+										{@const src = resolveMedia(photo.uri)}
+										{#if src}
+											<img class="msg-img" {src} alt="" loading="lazy" />
+										{:else}
+											<div class="media-placeholder photo">📷 <span>{photo.uri.split('/').at(-1)}</span></div>
+										{/if}
 									{/each}
 								</div>
 							{/if}
 							{#if msg.videos?.length}
 								<div class="media-list">
 									{#each msg.videos as vid}
-										<div class="media-placeholder video">🎥 <span>{vid.uri.split('/').at(-1)}</span></div>
+										{@const src = resolveMedia(vid.uri)}
+										{#if src}
+											<!-- svelte-ignore a11y_media_has_caption -->
+											<video class="msg-video" {src} controls></video>
+										{:else}
+											<div class="media-placeholder video">🎥 <span>{vid.uri.split('/').at(-1)}</span></div>
+										{/if}
 									{/each}
 								</div>
 							{/if}
 							{#if msg.audio_files?.length}
-								<div class="media-placeholder audio">🎵 <span>Voice message</span></div>
+								{#each msg.audio_files as af}
+									{@const src = resolveMedia(af.uri)}
+									{#if src}
+										<audio class="msg-audio" {src} controls></audio>
+									{:else}
+										<div class="media-placeholder audio">🎵 <span>Voice message</span></div>
+									{/if}
+								{/each}
 							{/if}
 							{#if msg.gifs?.length}
 								<div class="media-placeholder gif">GIF</div>
@@ -343,6 +367,9 @@
 	.media-placeholder.video { border-left: 3px solid #ef4444; }
 	.media-placeholder.audio { border-left: 3px solid #10b981; }
 	.media-placeholder.gif { border-left: 3px solid #f59e0b; }
+	.msg-img { max-width: 280px; max-height: 320px; border-radius: 10px; display: block; margin-top: 4px; cursor: zoom-in; object-fit: cover; }
+	.msg-video { max-width: 320px; border-radius: 10px; display: block; margin-top: 4px; }
+	.msg-audio { display: block; margin-top: 6px; width: 260px; height: 36px; accent-color: #a855f7; }
 	.share-card { font-size: 12px; color: #a855f7; margin-top: 4px; padding-left: 8px; border-left: 3px solid #a855f7; word-break: break-all; }
 	.call-info { font-size: 13px; color: #888; }
 	.reactions { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }

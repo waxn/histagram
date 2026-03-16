@@ -56,6 +56,7 @@
 	}
 
 	function reset() {
+		for (const url of igData.mediaMap.values()) URL.revokeObjectURL(url);
 		igData = emptyData();
 		selectedConv = null;
 		chatReady = false;
@@ -177,7 +178,7 @@
 							<ChatSkeleton title={selectedConv.title} />
 						{:else}
 							{#key selectedConv.id}
-								<ChatView conversation={selectedConv} myUsername={igData.myUsername} jumpToIdx={chatJumpIdx} />
+								<ChatView conversation={selectedConv} myUsername={igData.myUsername} jumpToIdx={chatJumpIdx} mediaMap={igData.mediaMap} />
 							{/key}
 						{/if}
 					</div>

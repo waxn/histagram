@@ -112,6 +112,8 @@ export interface InstagramData {
 	comments: IGComment[];
 	searches: IGSearch[];
 	loginActivity: IGLoginActivity[];
+	/** URI (lowercased) → blob object URL for images/audio/video */
+	mediaMap: Map<string, string>;
 }
 
 export function emptyData(): InstagramData {
@@ -131,6 +133,7 @@ export function emptyData(): InstagramData {
 		likedComments: [],
 		comments: [],
 		searches: [],
-		loginActivity: []
+		loginActivity: [],
+		mediaMap: new Map()
 	};
 }
