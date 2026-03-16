@@ -1,17 +1,24 @@
 <script lang="ts">
-	import type { IGConversation } from '$lib/types';
-	import { parseFiles } from '$lib/parser';
+	import type { IGConversation, InstagramData } from '$lib/types';
+	import { emptyData } from '$lib/types';
+	import { parseInstagramExport } from '$lib/parser';
 	import FileUpload from '$lib/components/FileUpload.svelte';
 	import ConversationList from '$lib/components/ConversationList.svelte';
 	import ChatView from '$lib/components/ChatView.svelte';
 	import Stats from '$lib/components/Stats.svelte';
+	import ProfileView from '$lib/components/ProfileView.svelte';
+	import SocialView from '$lib/components/SocialView.svelte';
+	import ActivityView from '$lib/components/ActivityView.svelte';
+	import ContentView from '$lib/components/ContentView.svelte';
+	import SearchesView from '$lib/components/SearchesView.svelte';
 
-	let conversations: IGConversation[] = $state([]);
+	type Section = 'messages' | 'profile' | 'social' | 'activity' | 'content' | 'searches' | 'stats';
+
+	let igData: InstagramData = $state(emptyData());
 	let selectedConv: IGConversation | null = $state(null);
-	let view: 'chat' | 'stats' = $state('chat');
+	let section: Section = $state('messages');
 	let loading = $state(false);
 	let progress = $state({ loaded: 0, total: 0 });
-	let myUsername = $state('');
 	let error = $state('');
 
 	async function handleFiles(files: File[]) {
@@ -19,136 +26,181 @@
 		error = '';
 		progress = { loaded: 0, total: files.length };
 		try {
-			const result = await parseFiles(files, (loaded, total) => {
+			const result = await parseInstagramExport(files, (loaded, total) => {
 				progress = { loaded, total };
 			});
-			conversations = result.conversations;
-			myUsername = result.myUsername;
-			if (result.conversations.length === 0) {
-				error = 'No valid Instagram message JSON files found. Make sure you select message_*.json files from your Instagram data export.';
+			igData = result;
+			if (result.conversations.length === 0 && !result.profile && !result.followers.length) {
+				error = 'No recognisable Instagram data found. Make sure you upload .zip or message_*.json files from an Instagram data export.';
 			} else {
-				selectedConv = result.conversations[0];
+				selectedConv = result.conversations[0] ?? null;
+				section = result.conversations.length > 0 ? 'messages' : result.profile ? 'profile' : 'stats';
 			}
 		} catch (e) {
-			error = `Failed to parse files: ${e instanceof Error ? e.message : String(e)}`;
+			error = `Parse error: ${e instanceof Error ? e.message : String(e)}`;
 		} finally {
 			loading = false;
 		}
 	}
 
 	function reset() {
-		conversations = [];
+		igData = emptyData();
 		selectedConv = null;
-		myUsername = '';
+		section = 'messages';
 		error = '';
 	}
+
+	const hasData = $derived(
+		igData.conversations.length > 0 ||
+		!!igData.profile ||
+		igData.followers.length > 0 ||
+		igData.posts.length > 0 ||
+		igData.searches.length > 0
+	);
+
+	const navItems: { id: Section; icon: string; label: string; count?: () => number }[] = [
+		{ id: 'messages', icon: '💬', label: 'Messages', count: () => igData.conversations.length },
+		{ id: 'profile', icon: '👤', label: 'Profile' },
+		{ id: 'social', icon: '👥', label: 'Social', count: () => igData.followers.length + igData.following.length },
+		{ id: 'activity', icon: '❤️', label: 'Activity', count: () => igData.likedPosts.length + igData.comments.length },
+		{ id: 'content', icon: '📸', label: 'Content', count: () => igData.posts.length + igData.stories.length + igData.reels.length },
+		{ id: 'searches', icon: '🔍', label: 'Searches', count: () => igData.searches.length },
+		{ id: 'stats', icon: '📊', label: 'Stats' }
+	];
 </script>
 
 <svelte:head>
-	<title>Histagram — Instagram Archive Viewer</title>
+	<title>Histagram</title>
 </svelte:head>
 
-{#if conversations.length === 0}
-	<!-- Landing / upload screen -->
+{#if !hasData && !loading}
 	<div class="landing">
-		<div class="landing-content">
-			<div class="logo">
-				<span class="logo-text">Histagram</span>
+		<div class="landing-inner">
+			<div class="logo">Histagram</div>
+			<p class="tagline">Your Instagram archive, beautifully browsable</p>
+			<FileUpload onFiles={handleFiles} />
+			{#if error}<div class="error">{error}</div>{/if}
+			<div class="howto">
+				<h3>How to get your data</h3>
+				<ol>
+					<li>Instagram → Settings → <em>Your activity</em> → <em>Download your information</em></li>
+					<li>Choose <strong>JSON format</strong>, request the download</li>
+					<li>Extract the ZIP — drop the <code>.zip</code> file here, or select the folder, or pick individual <code>message_*.json</code> files</li>
+				</ol>
 			</div>
-			<p class="tagline">Browse your Instagram message history</p>
-
-			{#if loading}
-				<div class="loading-box">
-					<div class="spinner"></div>
-					<div class="loading-text">
-						Parsing files… {progress.loaded}/{progress.total}
-					</div>
-					<div class="progress-bar">
-						<div
-							class="progress-fill"
-							style="width: {progress.total ? (progress.loaded / progress.total) * 100 : 0}%"
-						></div>
-					</div>
-				</div>
-			{:else}
-				<FileUpload onFiles={handleFiles} />
-				{#if error}
-					<div class="error">{error}</div>
-				{/if}
-				<div class="how-to">
-					<h3>How to get your Instagram data</h3>
-					<ol>
-						<li>Go to Instagram → Settings → Your activity → Download your information</li>
-						<li>Select <strong>Messages</strong>, choose <strong>JSON format</strong></li>
-						<li>Download and unzip the archive</li>
-						<li>Find files in <code>messages/inbox/*/message_*.json</code></li>
-						<li>Select all those JSON files and drop them above</li>
-					</ol>
-				</div>
-			{/if}
+		</div>
+	</div>
+{:else if loading}
+	<div class="landing">
+		<div class="landing-inner" style="align-items:center; text-align:center">
+			<div class="logo">Histagram</div>
+			<div class="spinner"></div>
+			<div class="load-text">Parsing… {progress.loaded}/{progress.total} files</div>
+			<div class="prog-bar"><div class="prog-fill" style="width:{progress.total ? (progress.loaded/progress.total)*100 : 0}%"></div></div>
 		</div>
 	</div>
 {:else}
-	<!-- Main app -->
 	<div class="app">
-		<!-- Sidebar -->
-		<div class="sidebar-wrap">
-			<ConversationList
-				{conversations}
-				selected={selectedConv}
-				{myUsername}
-				onSelect={(c) => {
-					selectedConv = c;
-					view = 'chat';
-				}}
-			/>
-			<div class="sidebar-footer">
-				<button
-					class="footer-btn"
-					class:active={view === 'stats'}
-					onclick={() => (view = 'stats')}
-				>
-					📊 Stats
-				</button>
-				<button class="footer-btn reset-btn" onclick={reset}> ↩ Reset </button>
-			</div>
-		</div>
+		<!-- Left nav -->
+		<nav class="nav">
+			<div class="nav-logo">H</div>
+			{#each navItems as item}
+				{@const count = item.count?.()}
+				{#if !item.count || count}
+					<button
+						class="nav-item"
+						class:active={section === item.id}
+						onclick={() => section = item.id}
+						title={item.label}
+					>
+						<span class="nav-icon">{item.icon}</span>
+						<span class="nav-label">{item.label}</span>
+						{#if count}
+							<span class="nav-badge">{count > 999 ? Math.floor(count/1000)+'k' : count}</span>
+						{/if}
+					</button>
+				{/if}
+			{/each}
+			<div class="nav-spacer"></div>
+			<button class="nav-item reset" onclick={reset} title="Load new data">↩</button>
+		</nav>
 
-		<!-- Main panel -->
-		<div class="main-panel">
-			{#if view === 'stats'}
-				<Stats {conversations} {myUsername} />
-			{:else if selectedConv}
-				{#key selectedConv.id}
-					<ChatView conversation={selectedConv} {myUsername} />
-				{/key}
-			{:else}
-				<div class="empty-state">
-					<div class="empty-icon">💬</div>
-					<div>Select a conversation to start reading</div>
+		<!-- Content area -->
+		<div class="content">
+			{#if section === 'messages'}
+				<!-- Conversation list + chat -->
+				<div class="messages-layout">
+					<div class="conv-sidebar">
+						<ConversationList
+							conversations={igData.conversations}
+							selected={selectedConv}
+							myUsername={igData.myUsername}
+							onSelect={(c) => (selectedConv = c)}
+						/>
+					</div>
+					<div class="chat-area">
+						{#if selectedConv}
+							{#key selectedConv.id}
+								<ChatView conversation={selectedConv} myUsername={igData.myUsername} />
+							{/key}
+						{:else}
+							<div class="empty-state">
+								<div style="font-size:48px">💬</div>
+								<div>Select a conversation</div>
+							</div>
+						{/if}
+					</div>
 				</div>
+
+			{:else if section === 'profile'}
+				<ProfileView profile={igData.profile} myUsername={igData.myUsername} />
+
+			{:else if section === 'social'}
+				<SocialView
+					followers={igData.followers}
+					following={igData.following}
+					blocked={igData.blocked}
+					closeFriends={igData.closeFriends}
+				/>
+
+			{:else if section === 'activity'}
+				<ActivityView
+					likedPosts={igData.likedPosts}
+					likedStories={igData.likedStories}
+					likedComments={igData.likedComments}
+					comments={igData.comments}
+				/>
+
+			{:else if section === 'content'}
+				<ContentView posts={igData.posts} stories={igData.stories} reels={igData.reels} />
+
+			{:else if section === 'searches'}
+				<SearchesView searches={igData.searches} />
+
+			{:else if section === 'stats'}
+				<Stats data={igData} />
 			{/if}
 		</div>
 
-		<!-- Username bar (top right) -->
-		<div class="username-bar">
-			<label>
-				Your username:
-				<input
-					class="username-input"
-					type="text"
-					placeholder="e.g. john_doe"
-					bind:value={myUsername}
-				/>
-			</label>
-		</div>
+		<!-- Username input (floating, only shown in messages) -->
+		{#if section === 'messages'}
+			<div class="username-bar">
+				<label>
+					Your username:
+					<input
+						class="username-input"
+						type="text"
+						placeholder="e.g. john_doe"
+						bind:value={igData.myUsername}
+					/>
+				</label>
+			</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
-	:global(*, *::before, *::after) {
-		box-sizing: border-box;
-	}
+	:global(*, *::before, *::after) { box-sizing: border-box; }
 	:global(body) {
 		margin: 0;
 		padding: 0;
@@ -158,16 +210,10 @@
 		height: 100vh;
 		overflow: hidden;
 	}
-	:global(html) {
-		height: 100%;
-	}
-	:global(#svelte) {
-		height: 100vh;
-		display: flex;
-		flex-direction: column;
-	}
+	:global(html) { height: 100%; }
+	:global(#svelte) { height: 100vh; display: flex; flex-direction: column; }
 
-	/* Landing */
+	/* ── Landing ── */
 	.landing {
 		min-height: 100vh;
 		display: flex;
@@ -177,66 +223,26 @@
 		overflow-y: auto;
 		background: radial-gradient(ellipse at 60% 20%, #1a0a2a 0%, #0a0a0a 60%);
 	}
-	.landing-content {
+	.landing-inner {
 		width: 100%;
 		max-width: 600px;
+		display: flex;
+		flex-direction: column;
+		gap: 0;
 	}
 	.logo {
-		text-align: center;
-		margin-bottom: 8px;
-	}
-	.logo-text {
-		font-size: 40px;
+		font-size: 42px;
 		font-weight: 800;
 		background: linear-gradient(135deg, #a855f7, #3b82f6, #ec4899);
 		-webkit-background-clip: text;
 		-webkit-text-fill-color: transparent;
 		background-clip: text;
-	}
-	.tagline {
 		text-align: center;
-		color: #666;
-		margin: 0 0 32px;
-		font-size: 15px;
+		margin-bottom: 8px;
 	}
-	.loading-box {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 16px;
-		padding: 40px;
-	}
-	.spinner {
-		width: 40px;
-		height: 40px;
-		border: 3px solid #333;
-		border-top-color: #a855f7;
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-	@keyframes spin {
-		to { transform: rotate(360deg); }
-	}
-	.loading-text {
-		color: #888;
-		font-size: 14px;
-	}
-	.progress-bar {
-		width: 100%;
-		max-width: 300px;
-		height: 4px;
-		background: #222;
-		border-radius: 2px;
-		overflow: hidden;
-	}
-	.progress-fill {
-		height: 100%;
-		background: linear-gradient(90deg, #a855f7, #3b82f6);
-		border-radius: 2px;
-		transition: width 0.2s;
-	}
+	.tagline { text-align: center; color: #666; margin: 0 0 28px; font-size: 15px; }
 	.error {
-		margin-top: 16px;
+		margin-top: 14px;
 		padding: 12px 16px;
 		background: #2a0a0a;
 		border: 1px solid #ef444444;
@@ -244,93 +250,131 @@
 		color: #ef4444;
 		font-size: 13px;
 	}
-	.how-to {
-		margin-top: 32px;
+	.howto {
+		margin-top: 28px;
 		background: #111;
 		border: 1px solid #222;
 		border-radius: 12px;
-		padding: 20px 24px;
+		padding: 18px 22px;
 	}
-	.how-to h3 {
-		margin: 0 0 12px;
-		font-size: 14px;
-		color: #888;
-		text-transform: uppercase;
-		letter-spacing: 0.5px;
-	}
-	.how-to ol {
-		margin: 0;
-		padding-left: 20px;
-		color: #999;
-		font-size: 13px;
-		line-height: 2;
-	}
-	.how-to strong {
-		color: #ccc;
-	}
-	.how-to code {
-		background: #1a1a1a;
-		padding: 1px 6px;
-		border-radius: 4px;
-		color: #a855f7;
-		font-size: 12px;
-	}
+	.howto h3 { margin: 0 0 10px; font-size: 13px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+	.howto ol { margin: 0; padding-left: 18px; color: #999; font-size: 13px; line-height: 2; }
+	.howto strong { color: #ccc; }
+	.howto em { color: #aaa; font-style: normal; }
+	.howto code { background: #1a1a1a; padding: 1px 5px; border-radius: 4px; color: #a855f7; font-size: 12px; }
 
-	/* App layout */
+	/* Loading */
+	.spinner {
+		width: 40px;
+		height: 40px;
+		border: 3px solid #333;
+		border-top-color: #a855f7;
+		border-radius: 50%;
+		animation: spin 0.8s linear infinite;
+		margin: 20px auto;
+	}
+	@keyframes spin { to { transform: rotate(360deg); } }
+	.load-text { color: #888; font-size: 14px; margin-bottom: 12px; }
+	.prog-bar { width: 300px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
+	.prog-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6); border-radius: 2px; transition: width 0.2s; }
+
+	/* ── App layout ── */
 	.app {
 		display: flex;
 		height: 100vh;
 		overflow: hidden;
 		position: relative;
 	}
-	.sidebar-wrap {
-		width: 300px;
+
+	/* Left nav */
+	.nav {
+		width: 200px;
 		flex-shrink: 0;
+		background: #0d0d0d;
+		border-right: 1px solid #1e1e1e;
 		display: flex;
 		flex-direction: column;
+		padding: 8px 0;
 		height: 100%;
 	}
-	.sidebar-wrap :global(.sidebar) {
-		flex: 1;
-		min-height: 0;
+	.nav-logo {
+		font-size: 22px;
+		font-weight: 800;
+		background: linear-gradient(135deg, #a855f7, #3b82f6);
+		-webkit-background-clip: text;
+		-webkit-text-fill-color: transparent;
+		background-clip: text;
+		padding: 12px 16px 16px;
+		letter-spacing: -0.5px;
 	}
-	.sidebar-footer {
+	.nav-item {
 		display: flex;
-		gap: 1px;
-		background: #222;
-		border-top: 1px solid #222;
-		flex-shrink: 0;
-	}
-	.footer-btn {
-		flex: 1;
-		padding: 12px 8px;
-		background: #111;
+		align-items: center;
+		gap: 10px;
+		padding: 9px 16px;
+		background: none;
 		border: none;
-		color: #888;
+		color: #666;
 		font-size: 13px;
 		cursor: pointer;
+		text-align: left;
+		width: 100%;
+		border-radius: 0;
 		transition: background 0.15s, color 0.15s;
+		position: relative;
 	}
-	.footer-btn:hover {
-		background: #1a1a1a;
-		color: #f0f0f0;
-	}
-	.footer-btn.active {
+	.nav-item:hover { background: #1a1a1a; color: #ccc; }
+	.nav-item.active {
 		background: #1e0a3a;
 		color: #a855f7;
+		border-right: 2px solid #a855f7;
 	}
-	.footer-btn.reset-btn:hover {
-		color: #ef4444;
+	.nav-item.reset { color: #555; }
+	.nav-item.reset:hover { color: #ef4444; }
+	.nav-icon { font-size: 16px; flex-shrink: 0; }
+	.nav-label { flex: 1; }
+	.nav-badge {
+		font-size: 10px;
+		background: #222;
+		color: #666;
+		padding: 1px 5px;
+		border-radius: 8px;
 	}
-	.main-panel {
+	.nav-item.active .nav-badge { background: #3d2060; color: #a855f7; }
+	.nav-spacer { flex: 1; }
+
+	/* Content */
+	.content {
 		flex: 1;
 		min-width: 0;
 		height: 100%;
+		overflow: hidden;
 		display: flex;
 		flex-direction: column;
 	}
-	.empty-state {
+
+	/* Messages 2-panel */
+	.messages-layout {
+		display: flex;
+		height: 100%;
+		overflow: hidden;
+	}
+	.conv-sidebar {
+		width: 300px;
+		flex-shrink: 0;
+		height: 100%;
+		border-right: 1px solid #1e1e1e;
+	}
+	.conv-sidebar :global(.sidebar) {
+		height: 100%;
+	}
+	.chat-area {
 		flex: 1;
+		min-width: 0;
+		height: 100%;
+	}
+	.empty-state {
+		height: 100%;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -339,39 +383,26 @@
 		color: #555;
 		font-size: 14px;
 	}
-	.empty-icon {
-		font-size: 48px;
-	}
 
 	/* Username bar */
 	.username-bar {
 		position: absolute;
 		top: 10px;
 		right: 16px;
-		z-index: 10;
+		z-index: 20;
 	}
-	.username-bar label {
-		font-size: 12px;
-		color: #666;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
+	.username-bar label { font-size: 12px; color: #555; display: flex; align-items: center; gap: 8px; }
 	.username-input {
-		background: #1a1a1a;
-		border: 1px solid #333;
+		background: #111;
+		border: 1px solid #2a2a2a;
 		border-radius: 6px;
 		padding: 4px 10px;
 		color: #f0f0f0;
 		font-size: 12px;
 		outline: none;
-		width: 140px;
+		width: 130px;
 		transition: border-color 0.2s;
 	}
-	.username-input:focus {
-		border-color: #a855f7;
-	}
-	.username-input::placeholder {
-		color: #444;
-	}
+	.username-input:focus { border-color: #a855f7; }
+	.username-input::placeholder { color: #444; }
 </style>
