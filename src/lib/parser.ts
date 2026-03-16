@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import { unzip } from 'fflate';
 import type {
 	IGComment,
 	IGConversation,
@@ -13,9 +13,20 @@ import type {
 } from './types';
 import { emptyData } from './types';
 
+// ── Timestamp normalization ───────────────────────────────────────────────────
+// Instagram uses seconds in social data, but some exports use milliseconds.
+// Normalize everything to seconds.
+function normTs(ts: number): number {
+	if (!ts) return 0;
+	return ts > 1e12 ? Math.floor(ts / 1000) : ts;
+}
+
 // ── Encoding fix ─────────────────────────────────────────────────────────────
-// Instagram exports UTF-8 text stored as latin1 bytes → fix mojibake
+// Instagram exports UTF-8 text stored as latin1 bytes → fix mojibake.
+// Fast-path: skip pure ASCII strings (the vast majority of fields).
+const HAS_NON_ASCII = /[^\x00-\x7F]/;
 function fx(s: string): string {
+	if (!HAS_NON_ASCII.test(s)) return s; // fast path — no work needed
 	try {
 		return decodeURIComponent(escape(s));
 	} catch {
@@ -42,44 +53,66 @@ interface RawFile {
 	data: any; // parsed + encoding-fixed JSON
 }
 
+const decoder = new TextDecoder();
+
+function parseJsonEntry(path: string, bytes: Uint8Array): RawFile | null {
+	try {
+		const text = decoder.decode(bytes);
+		return { path: path.toLowerCase(), data: fixObj(JSON.parse(text)) };
+	} catch {
+		return null;
+	}
+}
+
+// fflate's async unzip — decompresses without blocking the main thread
+function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
+	return new Promise((resolve, reject) => {
+		unzip(data, (err, files) => {
+			if (err) reject(err);
+			else resolve(files as Record<string, Uint8Array>);
+		});
+	});
+}
+
 async function readJsonFiles(
 	files: File[],
 	onProgress?: (loaded: number, total: number) => void
 ): Promise<RawFile[]> {
 	const result: RawFile[] = [];
-	let loaded = 0;
 
 	const isZip = (f: File) =>
 		f.type === 'application/zip' ||
 		f.type === 'application/x-zip-compressed' ||
 		f.name.endsWith('.zip');
 
-	async function processText(path: string, text: string) {
-		try {
-			result.push({ path: path.toLowerCase(), data: fixObj(JSON.parse(text)) });
-		} catch {
-			// skip invalid JSON
+	// Separate zips from plain JSON files
+	const zips = files.filter(isZip);
+	const jsonFiles = files.filter((f) => !isZip(f) && f.name.endsWith('.json'));
+	const total = zips.length + jsonFiles.length;
+	let loaded = 0;
+
+	// Process ZIP files
+	for (const file of zips) {
+		const buffer = await file.arrayBuffer();
+		const entries = await unzipAsync(new Uint8Array(buffer));
+
+		// Parse all JSON entries from this ZIP in one pass
+		for (const [path, bytes] of Object.entries(entries)) {
+			if (path.endsWith('.json') && bytes.length > 0) {
+				const raw = parseJsonEntry(path, bytes);
+				if (raw) result.push(raw);
+			}
 		}
+		loaded++;
+		onProgress?.(loaded, total);
 	}
 
-	// Calculate total for progress: zip files will expand later, estimate 1 per file
-	const total = files.length;
-
-	for (const file of files) {
-		if (isZip(file)) {
-			const zip = await JSZip.loadAsync(file);
-			const entries = Object.values(zip.files).filter(
-				(e) => !e.dir && e.name.toLowerCase().endsWith('.json')
-			);
-			for (const entry of entries) {
-				const text = await entry.async('string');
-				await processText(entry.name, text);
-			}
-		} else if (file.name.endsWith('.json')) {
-			const text = await file.text();
-			const path = (file.webkitRelativePath || file.name).toLowerCase();
-			await processText(path, text);
-		}
+	// Process individual JSON files
+	for (const file of jsonFiles) {
+		const buffer = await file.arrayBuffer();
+		const path = (file.webkitRelativePath || file.name).toLowerCase();
+		const raw = parseJsonEntry(path, new Uint8Array(buffer));
+		if (raw) result.push(raw);
 		loaded++;
 		onProgress?.(loaded, total);
 	}
@@ -102,7 +135,7 @@ function parseSocialList(data: any): IGSocialEntry[] {
 		if (Array.isArray(sl)) {
 			for (const e of sl) {
 				if (e?.value) {
-					arr.push({ username: e.value, href: e.href || '', timestamp: e.timestamp || 0 });
+					arr.push({ username: e.value, href: e.href || '', timestamp: normTs(e.timestamp || 0) });
 				}
 			}
 		}
@@ -127,7 +160,7 @@ function parseLikes(data: any, type: IGLike['type']): IGLike[] {
 			arr.push({
 				ownerUsername: item.title || '',
 				href: sl[0].href || '',
-				timestamp: sl[0].timestamp || 0,
+				timestamp: normTs(sl[0].timestamp || 0),
 				type
 			});
 		}
@@ -155,7 +188,7 @@ function parseComments(data: any): IGComment[] {
 					text: commentField.value,
 					mediaOwner: ownerField?.value || item.title || '',
 					href: ownerField?.href || '',
-					timestamp: commentField.timestamp || 0
+					timestamp: normTs(commentField.timestamp || 0)
 				});
 			}
 		}
@@ -267,9 +300,12 @@ function parseMessageFiles(files: RawFile[]): { conversations: IGConversation[];
 
 	for (const { path, data } of files) {
 		if (!data?.participants || !data?.messages) continue;
-		const threadPath: string = data.thread_path || path;
-		const parts = threadPath.split('/');
-		const key = parts.length > 1 ? parts.slice(0, -1).join('/') : data.title || path;
+		// thread_path is already the unique conversation identifier ("inbox/username_hash").
+		// Do NOT slice it — that would collapse all conversations to "inbox".
+		// Only strip the filename when falling back to the file path.
+		const key: string = data.thread_path
+			? (data.thread_path as string)
+			: path.split('/').slice(0, -1).join('/') || data.title || path;
 		if (!convMap.has(key)) convMap.set(key, []);
 		convMap.get(key)!.push(data);
 	}

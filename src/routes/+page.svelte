@@ -18,16 +18,17 @@
 	let selectedConv: IGConversation | null = $state(null);
 	let section: Section = $state('messages');
 	let loading = $state(false);
-	let progress = $state({ loaded: 0, total: 0 });
+	let progress = $state({ loaded: 0, total: 0, label: '' });
 	let error = $state('');
 
 	async function handleFiles(files: File[]) {
 		loading = true;
 		error = '';
-		progress = { loaded: 0, total: files.length };
+		const hasZip = files.some((f) => f.name.endsWith('.zip'));
+		progress = { loaded: 0, total: files.length, label: hasZip ? 'Extracting ZIP…' : 'Parsing files…' };
 		try {
 			const result = await parseInstagramExport(files, (loaded, total) => {
-				progress = { loaded, total };
+				progress = { loaded, total, label: loaded < total ? (hasZip ? 'Extracting…' : 'Parsing…') : 'Building data…' };
 			});
 			igData = result;
 			if (result.conversations.length === 0 && !result.profile && !result.followers.length) {
@@ -95,8 +96,15 @@
 		<div class="landing-inner" style="align-items:center; text-align:center">
 			<div class="logo">Histagram</div>
 			<div class="spinner"></div>
-			<div class="load-text">Parsing… {progress.loaded}/{progress.total} files</div>
-			<div class="prog-bar"><div class="prog-fill" style="width:{progress.total ? (progress.loaded/progress.total)*100 : 0}%"></div></div>
+			<div class="load-text">{progress.label || 'Loading…'}</div>
+			{#if progress.total > 0}
+				<div class="prog-bar">
+					<div class="prog-fill" style="width:{(progress.loaded/progress.total)*100}%"></div>
+				</div>
+				<div class="load-sub">{progress.loaded} / {progress.total}</div>
+			{:else}
+				<div class="prog-bar"><div class="prog-fill" style="width:0%"></div></div>
+			{/if}
 		</div>
 	</div>
 {:else}
@@ -122,7 +130,17 @@
 				{/if}
 			{/each}
 			<div class="nav-spacer"></div>
-			<button class="nav-item reset" onclick={reset} title="Load new data">↩</button>
+			<div class="nav-username">
+				<div class="nav-username-label">Your username</div>
+				<input
+					class="nav-username-input"
+					type="text"
+					placeholder="e.g. john_doe"
+					bind:value={igData.myUsername}
+					title="Set your username so your messages appear on the right"
+				/>
+			</div>
+			<button class="nav-item reset" onclick={reset} title="Load new data">↩ Load new</button>
 		</nav>
 
 		<!-- Content area -->
@@ -182,20 +200,6 @@
 			{/if}
 		</div>
 
-		<!-- Username input (floating, only shown in messages) -->
-		{#if section === 'messages'}
-			<div class="username-bar">
-				<label>
-					Your username:
-					<input
-						class="username-input"
-						type="text"
-						placeholder="e.g. john_doe"
-						bind:value={igData.myUsername}
-					/>
-				</label>
-			</div>
-		{/if}
 	</div>
 {/if}
 
@@ -274,9 +278,10 @@
 		margin: 20px auto;
 	}
 	@keyframes spin { to { transform: rotate(360deg); } }
-	.load-text { color: #888; font-size: 14px; margin-bottom: 12px; }
+	.load-text { color: #ccc; font-size: 15px; margin-bottom: 12px; font-weight: 500; }
+	.load-sub { font-size: 12px; color: #555; margin-top: 6px; }
 	.prog-bar { width: 300px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
-	.prog-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6); border-radius: 2px; transition: width 0.2s; }
+	.prog-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6); border-radius: 2px; transition: width 0.15s; }
 
 	/* ── App layout ── */
 	.app {
@@ -342,6 +347,31 @@
 	}
 	.nav-item.active .nav-badge { background: #3d2060; color: #a855f7; }
 	.nav-spacer { flex: 1; }
+	.nav-username {
+		padding: 10px 14px 4px;
+		border-top: 1px solid #1e1e1e;
+	}
+	.nav-username-label {
+		font-size: 10px;
+		color: #555;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		margin-bottom: 5px;
+	}
+	.nav-username-input {
+		width: 100%;
+		background: #1a1a1a;
+		border: 1px solid #2a2a2a;
+		border-radius: 6px;
+		padding: 6px 10px;
+		color: #e0e0e0;
+		font-size: 12px;
+		outline: none;
+		box-sizing: border-box;
+		transition: border-color 0.2s;
+	}
+	.nav-username-input:focus { border-color: #a855f7; }
+	.nav-username-input::placeholder { color: #444; }
 
 	/* Content */
 	.content {
@@ -384,25 +414,4 @@
 		font-size: 14px;
 	}
 
-	/* Username bar */
-	.username-bar {
-		position: absolute;
-		top: 10px;
-		right: 16px;
-		z-index: 20;
-	}
-	.username-bar label { font-size: 12px; color: #555; display: flex; align-items: center; gap: 8px; }
-	.username-input {
-		background: #111;
-		border: 1px solid #2a2a2a;
-		border-radius: 6px;
-		padding: 4px 10px;
-		color: #f0f0f0;
-		font-size: 12px;
-		outline: none;
-		width: 130px;
-		transition: border-color 0.2s;
-	}
-	.username-input:focus { border-color: #a855f7; }
-	.username-input::placeholder { color: #444; }
 </style>
