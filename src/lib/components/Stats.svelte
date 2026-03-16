@@ -26,6 +26,10 @@
 		const byDay = new Array(7).fill(0);
 		const wordFreq = new Map<string, number>();
 
+		// Cap word frequency sampling — scanning millions of words is slow
+		const WORD_SAMPLE = 8000;
+		let wordSampleCount = 0;
+
 		for (const conv of data.conversations) {
 			totalMsgs += conv.messageCount;
 			for (const msg of conv.messages) {
@@ -38,13 +42,14 @@
 				byMonth.set(mk, (byMonth.get(mk) || 0) + 1);
 				byHour[d.getHours()]++;
 				byDay[d.getDay()]++;
-				if (msg.content) {
+				if (wordSampleCount < WORD_SAMPLE && msg.content) {
 					for (const word of msg.content.toLowerCase().split(/\s+/)) {
 						const w = word.replace(/[^a-zÀ-ž0-9]/gi, '');
 						if (w.length >= 3 && !STOPWORDS.has(w)) {
 							wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
 						}
 					}
+					wordSampleCount++;
 				}
 			}
 		}

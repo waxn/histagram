@@ -14,12 +14,19 @@
 	} = $props();
 
 	let search = $state('');
+	let visibleCount = $state(80);
 
 	const filtered = $derived(
 		search.trim()
 			? conversations.filter((c) => c.title.toLowerCase().includes(search.toLowerCase().trim()))
 			: conversations
 	);
+
+	// Reset window when search changes
+	$effect(() => { const _ = search; visibleCount = 80; });
+
+	const visible = $derived(filtered.slice(0, visibleCount));
+	const hasMoreConvs = $derived(filtered.length > visibleCount);
 
 	function formatDate(ts: number) {
 		if (!ts) return '';
@@ -69,7 +76,7 @@
 	<div class="conv-count">{filtered.length} conversation{filtered.length !== 1 ? 's' : ''}</div>
 
 	<div class="conv-list">
-		{#each filtered as conv (conv.id)}
+		{#each visible as conv (conv.id)}
 			<button
 				class="conv-item"
 				class:active={selected?.id === conv.id}
@@ -90,6 +97,11 @@
 				</div>
 			</button>
 		{/each}
+		{#if hasMoreConvs}
+			<button class="load-more-convs" onclick={() => visibleCount += 80}>
+				Show {Math.min(80, filtered.length - visibleCount)} more…
+			</button>
+		{/if}
 
 		{#if filtered.length === 0}
 			<div class="empty">No conversations found</div>
@@ -244,4 +256,16 @@
 		color: #555;
 		font-size: 13px;
 	}
+	.load-more-convs {
+		width: 100%;
+		padding: 12px;
+		background: none;
+		border: none;
+		border-top: 1px solid #1a1a1a;
+		color: #666;
+		font-size: 12px;
+		cursor: pointer;
+		transition: color 0.15s;
+	}
+	.load-more-convs:hover { color: #a855f7; }
 </style>

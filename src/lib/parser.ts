@@ -1,4 +1,4 @@
-import { unzip } from 'fflate';
+import { Unzip, UnzipInflate } from 'fflate';
 import type {
 	IGComment,
 	IGConversation,
@@ -64,19 +64,57 @@ function parseJsonEntry(path: string, bytes: Uint8Array): RawFile | null {
 	}
 }
 
-// fflate's async unzip — decompresses without blocking the main thread
-function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
-	return new Promise((resolve, reject) => {
-		unzip(data, (err, files) => {
-			if (err) reject(err);
-			else resolve(files as Record<string, Uint8Array>);
+// Stream a ZIP file chunk-by-chunk — never loads the full archive into memory.
+// Peak RAM ≈ size of the largest single decompressed file, not the whole ZIP.
+async function streamUnzip(
+	file: File,
+	onFile: (path: string, bytes: Uint8Array) => void,
+	onProgress?: (bytesRead: number, total: number) => void
+): Promise<void> {
+	const total = file.size;
+
+	await new Promise<void>((resolve, reject) => {
+		const unzipper = new Unzip((stream) => {
+			if (!stream.name.toLowerCase().endsWith('.json')) return;
+
+			const chunks: Uint8Array[] = [];
+			stream.ondata = (err, chunk, final) => {
+				if (err) return;
+				if (chunk?.length) chunks.push(chunk);
+				if (final) {
+					// Merge chunks for this single file and hand off
+					let len = 0;
+					for (const c of chunks) len += c.length;
+					const merged = new Uint8Array(len);
+					let off = 0;
+					for (const c of chunks) { merged.set(c, off); off += c.length; }
+					onFile(stream.name, merged);
+				}
+			};
+			stream.start();
 		});
+		unzipper.register(UnzipInflate);
+
+		let bytesRead = 0;
+		const reader = file.stream().getReader();
+		const pump = () => {
+			reader.read().then(({ done, value }) => {
+				if (value?.length) {
+					bytesRead += value.length;
+					onProgress?.(bytesRead, total);
+				}
+				unzipper.push(value ?? new Uint8Array(0), done);
+				if (done) resolve();
+				else pump();
+			}).catch(reject);
+		};
+		pump();
 	});
 }
 
 async function readJsonFiles(
 	files: File[],
-	onProgress?: (loaded: number, total: number) => void
+	onProgress?: (bytesRead: number, totalBytes: number, label: string) => void
 ): Promise<RawFile[]> {
 	const result: RawFile[] = [];
 
@@ -85,36 +123,37 @@ async function readJsonFiles(
 		f.type === 'application/x-zip-compressed' ||
 		f.name.endsWith('.zip');
 
-	// Separate zips from plain JSON files
 	const zips = files.filter(isZip);
 	const jsonFiles = files.filter((f) => !isZip(f) && f.name.endsWith('.json'));
-	const total = zips.length + jsonFiles.length;
-	let loaded = 0;
 
-	// Process ZIP files
+	// Process ZIPs via streaming — never loads the full archive into RAM
 	for (const file of zips) {
-		const buffer = await file.arrayBuffer();
-		const entries = await unzipAsync(new Uint8Array(buffer));
-
-		// Parse all JSON entries from this ZIP in one pass
-		for (const [path, bytes] of Object.entries(entries)) {
-			if (path.endsWith('.json') && bytes.length > 0) {
+		let filesFound = 0;
+		await streamUnzip(
+			file,
+			(path, bytes) => {
 				const raw = parseJsonEntry(path, bytes);
-				if (raw) result.push(raw);
+				if (raw) { result.push(raw); filesFound++; }
+			},
+			(bytesRead, total) => {
+				const pct = Math.round((bytesRead / total) * 100);
+				const mb = (bytesRead / 1048576).toFixed(0);
+				const totalMb = (total / 1048576).toFixed(0);
+				onProgress?.(bytesRead, total, `Streaming ZIP… ${mb} / ${totalMb} MB (${pct}%) — ${filesFound} files parsed`);
 			}
-		}
-		loaded++;
-		onProgress?.(loaded, total);
+		);
 	}
 
 	// Process individual JSON files
+	const jsonTotal = jsonFiles.reduce((s, f) => s + f.size, 0);
+	let jsonRead = 0;
 	for (const file of jsonFiles) {
 		const buffer = await file.arrayBuffer();
 		const path = (file.webkitRelativePath || file.name).toLowerCase();
 		const raw = parseJsonEntry(path, new Uint8Array(buffer));
 		if (raw) result.push(raw);
-		loaded++;
-		onProgress?.(loaded, total);
+		jsonRead += file.size;
+		onProgress?.(jsonRead, jsonTotal || 1, `Parsing files… ${result.length} loaded`);
 	}
 
 	return result;
@@ -349,9 +388,11 @@ function parseMessageFiles(files: RawFile[]): { conversations: IGConversation[];
 
 export async function parseInstagramExport(
 	files: File[],
-	onProgress?: (loaded: number, total: number) => void
+	onProgress?: (loaded: number, total: number, label?: string) => void
 ): Promise<InstagramData> {
-	const rawFiles = await readJsonFiles(files, onProgress);
+	const rawFiles = await readJsonFiles(files, (bytesRead, totalBytes, label) => {
+		onProgress?.(bytesRead, totalBytes, label);
+	});
 	const result = emptyData();
 
 	// Separate message files from the rest

@@ -18,17 +18,16 @@
 	let selectedConv: IGConversation | null = $state(null);
 	let section: Section = $state('messages');
 	let loading = $state(false);
-	let progress = $state({ loaded: 0, total: 0, label: '' });
+	let progress = $state({ loaded: 0, total: 1, label: '' });
 	let error = $state('');
 
 	async function handleFiles(files: File[]) {
 		loading = true;
 		error = '';
-		const hasZip = files.some((f) => f.name.endsWith('.zip'));
-		progress = { loaded: 0, total: files.length, label: hasZip ? 'Extracting ZIP…' : 'Parsing files…' };
+		progress = { loaded: 0, total: 1, label: 'Starting…' };
 		try {
-			const result = await parseInstagramExport(files, (loaded, total) => {
-				progress = { loaded, total, label: loaded < total ? (hasZip ? 'Extracting…' : 'Parsing…') : 'Building data…' };
+			const result = await parseInstagramExport(files, (loaded, total, label) => {
+				progress = { loaded, total, label: label ?? 'Processing…' };
 			});
 			igData = result;
 			if (result.conversations.length === 0 && !result.profile && !result.followers.length) {
@@ -97,14 +96,9 @@
 			<div class="logo">Histagram</div>
 			<div class="spinner"></div>
 			<div class="load-text">{progress.label || 'Loading…'}</div>
-			{#if progress.total > 0}
-				<div class="prog-bar">
-					<div class="prog-fill" style="width:{(progress.loaded/progress.total)*100}%"></div>
-				</div>
-				<div class="load-sub">{progress.loaded} / {progress.total}</div>
-			{:else}
-				<div class="prog-bar"><div class="prog-fill" style="width:0%"></div></div>
-			{/if}
+			<div class="prog-bar">
+				<div class="prog-fill" style="width:{progress.total > 0 ? (progress.loaded/progress.total)*100 : 0}%"></div>
+			</div>
 		</div>
 	</div>
 {:else}
