@@ -239,7 +239,7 @@
 		justify-content: center;
 		padding: 32px;
 		overflow-y: auto;
-		background: radial-gradient(ellipse at 60% 20%, #1a0a2a 0%, #0a0a0a 60%);
+		background: #000;
 	}
 	.landing-inner {
 		width: 100%;
@@ -251,10 +251,7 @@
 	.logo {
 		font-size: 42px;
 		font-weight: 800;
-		background: linear-gradient(135deg, #a855f7, #3b82f6, #ec4899);
-		-webkit-background-clip: text;
-		-webkit-text-fill-color: transparent;
-		background-clip: text;
+		color: #f5f5f5;
 		text-align: center;
 		margin-bottom: 8px;
 	}
@@ -270,8 +267,8 @@
 	}
 	.howto {
 		margin-top: 28px;
-		background: #111;
-		border: 1px solid #222;
+		background: #0f0f0f;
+		border: 1px solid #1a1a1a;
 		border-radius: 12px;
 		padding: 18px 22px;
 	}
@@ -279,14 +276,14 @@
 	.howto ol { margin: 0; padding-left: 18px; color: #999; font-size: 13px; line-height: 2; }
 	.howto strong { color: #ccc; }
 	.howto em { color: #aaa; font-style: normal; }
-	.howto code { background: #1a1a1a; padding: 1px 5px; border-radius: 4px; color: #a855f7; font-size: 12px; }
+	.howto code { background: #1c1c1c; padding: 1px 5px; border-radius: 4px; color: #3797f0; font-size: 12px; }
 
 	/* Loading */
 	.spinner {
 		width: 40px;
 		height: 40px;
 		border: 3px solid #333;
-		border-top-color: #a855f7;
+		border-top-color: #3797f0;
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 		margin: 20px auto;
@@ -295,7 +292,7 @@
 	.load-text { color: #ccc; font-size: 15px; margin-bottom: 12px; font-weight: 500; }
 	.load-sub { font-size: 12px; color: #555; margin-top: 6px; }
 	.prog-bar { width: 300px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
-	.prog-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6); border-radius: 2px; transition: width 0.15s; }
+	.prog-fill { height: 100%; background: #3797f0; border-radius: 2px; transition: width 0.15s; }
 
 	/* ── App layout ── */
 	.app {
@@ -309,8 +306,8 @@
 	.nav {
 		width: 200px;
 		flex-shrink: 0;
-		background: #0d0d0d;
-		border-right: 1px solid #1e1e1e;
+		background: #0a0a0a;
+		border-right: 1px solid #1a1a1a;
 		display: flex;
 		flex-direction: column;
 		padding: 8px 0;
@@ -319,10 +316,7 @@
 	.nav-logo {
 		font-size: 22px;
 		font-weight: 800;
-		background: linear-gradient(135deg, #a855f7, #3b82f6);
-		-webkit-background-clip: text;
-		-webkit-text-fill-color: transparent;
-		background-clip: text;
+		color: #f5f5f5;
 		padding: 12px 16px 16px;
 		letter-spacing: -0.5px;
 	}
@@ -333,7 +327,7 @@
 		padding: 9px 16px;
 		background: none;
 		border: none;
-		color: #666;
+		color: #737373;
 		font-size: 13px;
 		cursor: pointer;
 		text-align: left;
@@ -342,28 +336,28 @@
 		transition: background 0.15s, color 0.15s;
 		position: relative;
 	}
-	.nav-item:hover { background: #1a1a1a; color: #ccc; }
+	.nav-item:hover { background: #161616; color: #f5f5f5; }
 	.nav-item.active {
-		background: #1e0a3a;
-		color: #a855f7;
-		border-right: 2px solid #a855f7;
+		background: #161616;
+		color: #f5f5f5;
+		border-right: 2px solid #3797f0;
 	}
-	.nav-item.reset { color: #555; }
-	.nav-item.reset:hover { color: #ef4444; }
+	.nav-item.reset { color: #737373; }
+	.nav-item.reset:hover { color: #f5f5f5; }
 	.nav-icon { font-size: 16px; flex-shrink: 0; }
 	.nav-label { flex: 1; }
 	.nav-badge {
 		font-size: 10px;
-		background: #222;
-		color: #666;
+		background: #1c1c1c;
+		color: #737373;
 		padding: 1px 5px;
 		border-radius: 8px;
 	}
-	.nav-item.active .nav-badge { background: #3d2060; color: #a855f7; }
+	.nav-item.active .nav-badge { background: #1c1c1c; color: #3797f0; }
 	.nav-spacer { flex: 1; }
 	.nav-username {
 		padding: 10px 14px 4px;
-		border-top: 1px solid #1e1e1e;
+		border-top: 1px solid #1a1a1a;
 	}
 	.nav-username-label {
 		font-size: 10px;
@@ -374,17 +368,17 @@
 	}
 	.nav-username-input {
 		width: 100%;
-		background: #1a1a1a;
-		border: 1px solid #2a2a2a;
+		background: #161616;
+		border: 1px solid #1a1a1a;
 		border-radius: 6px;
 		padding: 6px 10px;
-		color: #e0e0e0;
+		color: #f5f5f5;
 		font-size: 12px;
 		outline: none;
 		box-sizing: border-box;
-		transition: border-color 0.2s;
+		transition: border-color 0.15s;
 	}
-	.nav-username-input:focus { border-color: #a855f7; }
+	.nav-username-input:focus { border-color: #3797f0; }
 	.nav-username-input::placeholder { color: #444; }
 
 	/* Content */
@@ -407,7 +401,7 @@
 		width: 300px;
 		flex-shrink: 0;
 		height: 100%;
-		border-right: 1px solid #1e1e1e;
+		border-right: 1px solid #1a1a1a;
 	}
 	.conv-sidebar :global(.sidebar) {
 		height: 100%;

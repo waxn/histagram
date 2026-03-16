@@ -69,29 +69,29 @@
 
 <style>
 	.zone {
-		border: 2px dashed #444;
+		border: 2px dashed #262626;
 		border-radius: 16px;
 		padding: 48px 32px;
 		text-align: center;
 		cursor: pointer;
-		transition: border-color 0.2s, background 0.2s;
-		background: #111;
+		transition: border-color 0.15s, background 0.15s;
+		background: #0a0a0a;
 		user-select: none;
 	}
 	.zone:hover,
 	.zone.dragging {
-		border-color: #a855f7;
-		background: #1a0a2a;
+		border-color: #3797f0;
+		background: #0f1823;
 	}
 	.icon { font-size: 48px; margin-bottom: 16px; }
 	.title { font-size: 18px; font-weight: 600; color: #f0f0f0; margin-bottom: 8px; }
 	.sub { font-size: 13px; color: #888; line-height: 1.7; margin-bottom: 20px; }
 	.sub strong { color: #ccc; }
 	.sub code {
-		background: #222;
+		background: #1c1c1c;
 		padding: 2px 6px;
 		border-radius: 4px;
-		color: #a855f7;
+		color: #3797f0;
 		font-size: 12px;
 	}
 	.btn-row {
@@ -101,7 +101,7 @@
 		flex-wrap: wrap;
 	}
 	.btn {
-		background: #a855f7;
+		background: #3797f0;
 		color: white;
 		border: none;
 		padding: 10px 22px;
@@ -109,13 +109,13 @@
 		font-size: 14px;
 		font-weight: 600;
 		cursor: pointer;
-		transition: background 0.2s;
+		transition: background 0.15s;
 	}
-	.btn:hover { background: #9333ea; }
+	.btn:hover { background: #2d86df; }
 	.btn.secondary {
-		background: #1a1a1a;
-		border: 1px solid #444;
-		color: #ccc;
+		background: #1c1c1c;
+		border: 1px solid #262626;
+		color: #a8a8a8;
 	}
-	.btn.secondary:hover { background: #222; border-color: #a855f7; color: white; }
+	.btn.secondary:hover { border-color: #3797f0; color: #f5f5f5; }
 </style>

@@ -51,12 +51,12 @@
 		display: flex;
 		flex-direction: column;
 		height: 100%;
-		background: #0d0d0d;
+		background: #000;
 	}
 	.skeleton-header {
 		padding: 16px 20px;
-		border-bottom: 1px solid #222;
-		background: #111;
+		border-bottom: 1px solid #1a1a1a;
+		background: #0a0a0a;
 		flex-shrink: 0;
 	}
 	.skeleton-messages {
@@ -70,7 +70,7 @@
 
 	/* shimmer animation */
 	.skel-block {
-		background: linear-gradient(90deg, #1a1a1a 25%, #252525 50%, #1a1a1a 75%);
+		background: linear-gradient(90deg, #111 25%, #1a1a1a 50%, #111 75%);
 		background-size: 200% 100%;
 		animation: shimmer 1.4s infinite;
 		flex-shrink: 0;

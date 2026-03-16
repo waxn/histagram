@@ -105,51 +105,27 @@
 		display: flex;
 		flex-direction: column;
 		height: 100%;
-		background: #111;
-		border-right: 1px solid #222;
+		background: #0a0a0a;
+		border-right: 1px solid #1a1a1a;
 	}
 	.sidebar-header {
 		padding: 20px 16px 12px;
-		border-bottom: 1px solid #222;
+		border-bottom: 1px solid #1a1a1a;
 	}
 	.sidebar-title {
-		font-size: 20px;
+		font-size: 18px;
 		font-weight: 700;
-		background: linear-gradient(135deg, #a855f7, #3b82f6);
-		-webkit-background-clip: text;
-		-webkit-text-fill-color: transparent;
-		background-clip: text;
+		color: #f5f5f5;
 	}
 	.my-username {
 		font-size: 12px;
-		color: #666;
+		color: #737373;
 		margin-top: 2px;
-	}
-	.search-wrap {
-		padding: 10px 12px;
-	}
-	.search-input {
-		width: 100%;
-		background: #1a1a1a;
-		border: 1px solid #333;
-		border-radius: 8px;
-		padding: 8px 12px;
-		color: #f0f0f0;
-		font-size: 13px;
-		outline: none;
-		box-sizing: border-box;
-		transition: border-color 0.2s;
-	}
-	.search-input:focus {
-		border-color: #a855f7;
-	}
-	.search-input::placeholder {
-		color: #555;
 	}
 	.conv-count {
 		padding: 0 16px 8px;
 		font-size: 11px;
-		color: #555;
+		color: #737373;
 		text-transform: uppercase;
 		letter-spacing: 0.5px;
 	}
@@ -169,28 +145,28 @@
 		border: none;
 		cursor: pointer;
 		text-align: left;
-		border-bottom: 1px solid #1a1a1a;
+		border-bottom: 1px solid #111111;
 		transition: background 0.15s;
-		color: inherit;
+		color: #f5f5f5;
 	}
 	.conv-item:hover {
-		background: #1a1a1a;
+		background: #111111;
 	}
 	.conv-item.active {
-		background: #1e0a3a;
-		border-left: 3px solid #a855f7;
+		background: #161616;
+		border-left: 2px solid #3797f0;
 	}
 	.conv-avatar {
 		width: 40px;
 		height: 40px;
 		border-radius: 50%;
-		background: linear-gradient(135deg, #a855f7, #3b82f6);
+		background: #262626;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		font-size: 16px;
 		font-weight: 700;
-		color: white;
+		color: #a8a8a8;
 		flex-shrink: 0;
 	}
 	.conv-avatar.group {
@@ -210,14 +186,14 @@
 	.conv-name {
 		font-size: 13px;
 		font-weight: 600;
-		color: #f0f0f0;
+		color: #f5f5f5;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.conv-time {
 		font-size: 11px;
-		color: #555;
+		color: #737373;
 		flex-shrink: 0;
 	}
 	.conv-bottom {
@@ -228,23 +204,23 @@
 	}
 	.conv-preview {
 		font-size: 12px;
-		color: #666;
+		color: #737373;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.conv-badge {
 		font-size: 10px;
-		background: #2a1a4a;
-		color: #a855f7;
+		background: #1c1c1c;
+		color: #a8a8a8;
 		padding: 1px 6px;
-		border-radius: 10px;
+		border-radius: 20px;
 		flex-shrink: 0;
 	}
 	.empty {
 		padding: 32px 16px;
 		text-align: center;
-		color: #555;
+		color: #737373;
 		font-size: 13px;
 	}
 	.load-more-convs {
@@ -253,10 +229,10 @@
 		background: none;
 		border: none;
 		border-top: 1px solid #1a1a1a;
-		color: #666;
+		color: #737373;
 		font-size: 12px;
 		cursor: pointer;
 		transition: color 0.15s;
 	}
-	.load-more-convs:hover { color: #a855f7; }
+	.load-more-convs:hover { color: #3797f0; }
 </style>
