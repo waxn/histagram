@@ -11,11 +11,13 @@
 	import ActivityView from '$lib/components/ActivityView.svelte';
 	import ContentView from '$lib/components/ContentView.svelte';
 	import SearchesView from '$lib/components/SearchesView.svelte';
+	import ChatSkeleton from '$lib/components/ChatSkeleton.svelte';
 
 	type Section = 'messages' | 'profile' | 'social' | 'activity' | 'content' | 'searches' | 'stats';
 
 	let igData: InstagramData = $state(emptyData());
 	let selectedConv: IGConversation | null = $state(null);
+	let chatReady = $state(false);
 	let section: Section = $state('messages');
 	let loading = $state(false);
 	let progress = $state({ loaded: 0, total: 1, label: '' });
@@ -33,8 +35,8 @@
 			if (result.conversations.length === 0 && !result.profile && !result.followers.length) {
 				error = 'No recognisable Instagram data found. Make sure you upload .zip or message_*.json files from an Instagram data export.';
 			} else {
-				selectedConv = result.conversations[0] ?? null;
 				section = result.conversations.length > 0 ? 'messages' : result.profile ? 'profile' : 'stats';
+				if (result.conversations[0]) selectConv(result.conversations[0]);
 			}
 		} catch (e) {
 			error = `Parse error: ${e instanceof Error ? e.message : String(e)}`;
@@ -43,9 +45,17 @@
 		}
 	}
 
+	function selectConv(c: IGConversation) {
+		chatReady = false;
+		selectedConv = c;
+		// Let skeleton paint one frame before mounting the real ChatView
+		requestAnimationFrame(() => requestAnimationFrame(() => { chatReady = true; }));
+	}
+
 	function reset() {
 		igData = emptyData();
 		selectedConv = null;
+		chatReady = false;
 		section = 'messages';
 		error = '';
 	}
@@ -147,19 +157,21 @@
 							conversations={igData.conversations}
 							selected={selectedConv}
 							myUsername={igData.myUsername}
-							onSelect={(c) => (selectedConv = c)}
+							onSelect={selectConv}
 						/>
 					</div>
 					<div class="chat-area">
-						{#if selectedConv}
-							{#key selectedConv.id}
-								<ChatView conversation={selectedConv} myUsername={igData.myUsername} />
-							{/key}
-						{:else}
+						{#if !selectedConv}
 							<div class="empty-state">
 								<div style="font-size:48px">💬</div>
 								<div>Select a conversation</div>
 							</div>
+						{:else if !chatReady}
+							<ChatSkeleton title={selectedConv.title} />
+						{:else}
+							{#key selectedConv.id}
+								<ChatView conversation={selectedConv} myUsername={igData.myUsername} />
+							{/key}
 						{/if}
 					</div>
 				</div>
